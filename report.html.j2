@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Rapport d'audit — {{ config.project_name }}</title>
+<script src="assets/chart.min.js"></script>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1b1f24; --muted: #6b7280;
+    --border: #e5e7eb; --card: #f9fafb;
+    --critique: #b91c1c; --majeure: #c2410c; --mineure: #a16207; --info: #2563eb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f172a; --fg:#e5e7eb; --muted:#9ca3af;
+            --border:#1f2937; --card:#111827; }
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--fg); margin: 0; padding: 2rem; line-height: 1.5; }
+  h1, h2 { margin-top: 0; }
+  h1 { font-size: 1.6rem; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; border-bottom: 1px solid var(--border);
+       padding-bottom: 0.4rem; }
+  .meta { color: var(--muted); font-size: 0.9rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+          gap: 1rem; margin: 1rem 0; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+          padding: 1rem; }
+  .card .label { color: var(--muted); font-size: 0.85rem; }
+  .card .value { font-size: 1.8rem; font-weight: 600; margin-top: 0.3rem; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 1rem; }
+  .chart-box { background: var(--card); border: 1px solid var(--border);
+               border-radius: 8px; padding: 1rem; height: 280px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; margin-top: 0.5rem; }
+  th, td { text-align: left; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border);
+           vertical-align: top; }
+  th { background: var(--card); font-weight: 600; }
+  .sev { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 4px;
+         color: white; font-size: 0.75rem; text-transform: uppercase; }
+  .sev-critique { background: var(--critique); }
+  .sev-majeure  { background: var(--majeure);  }
+  .sev-mineure  { background: var(--mineure);  }
+  .sev-info     { background: var(--info);     }
+  .proof { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8rem;
+           background: var(--bg); padding: 0.4rem 0.6rem; border-radius: 4px;
+           border: 1px solid var(--border); white-space: pre-wrap; margin-top: 0.3rem; }
+  details { margin-top: 0.3rem; }
+  summary { cursor: pointer; color: var(--muted); }
+  .warn { background: #fef3c7; color: #78350f; padding: 0.6rem 1rem;
+          border-radius: 6px; border: 1px solid #fcd34d; margin: 1rem 0; }
+  @media (prefers-color-scheme: dark) {
+    .warn { background: #422006; color: #fde68a; border-color: #78350f; }
+  }
+</style>
+</head>
+<body>
+
+<h1>Audit — {{ config.project_name }}</h1>
+<p class="meta">
+  Généré le {{ generated_at }} ·
+  Java cible: {{ config.java_target }} ·
+  Spring Boot cible: {{ config.spring_boot_target }} ·
+  Style déclaré: {{ config.arch_style }}
+</p>
+
+<div class="warn">
+  Cette version ne couvre que la passe <strong>Conception</strong> (SOLID et
+  respect de l'architecture déclarée). Les passes Lisibilité, Modernisation,
+  Architecture et Frontières sont prévues mais non encore exécutées.
+</div>
+
+<h2>Synthèse</h2>
+<div class="grid">
+  <div class="card"><div class="label">Lignes de code (Sonar)</div>
+    <div class="value">{{ sonar_measures.get('ncloc', '—') }}</div></div>
+  <div class="card"><div class="label">Issues Sonar (total)</div>
+    <div class="value">{{ sonar_issues_count }}</div></div>
+  <div class="card"><div class="label">Bugs Sonar</div>
+    <div class="value">{{ sonar_measures.get('bugs', '—') }}</div></div>
+  <div class="card"><div class="label">Vulnérabilités</div>
+    <div class="value">{{ sonar_measures.get('vulnerabilities', '—') }}</div></div>
+  <div class="card"><div class="label">Hotspots sécurité</div>
+    <div class="value">{{ sonar_measures.get('security_hotspots', '—') }}</div></div>
+  <div class="card"><div class="label">Couverture</div>
+    <div class="value">{{ sonar_measures.get('coverage', '—') }}%</div></div>
+  <div class="card"><div class="label">Findings Claude (retenus)</div>
+    <div class="value">{{ stats.findings_kept }}</div></div>
+  <div class="card"><div class="label">Findings rejetés (preuve introuvable)</div>
+    <div class="value">{{ stats.findings_rejected_no_proof }}</div></div>
+</div>
+
+<h2>Répartition des findings Claude</h2>
+<div class="charts">
+  <div class="chart-box"><canvas id="chart-severity"></canvas></div>
+  <div class="chart-box"><canvas id="chart-rule"></canvas></div>
+  <div class="chart-box"><canvas id="chart-file"></canvas></div>
+</div>
+
+<h2>Fichiers sélectionnés (top risque)</h2>
+<table>
+  <thead><tr>
+    <th>Fichier</th><th>Issues Sonar</th><th>Churn Git</th>
+    <th>Lignes</th><th>Score</th>
+  </tr></thead>
+  <tbody>
+  {% for fr in file_risks %}
+    <tr>
+      <td>{{ fr.rel_path }}</td>
+      <td>{{ fr.sonar_issues }}</td>
+      <td>{{ fr.churn }}</td>
+      <td>{{ fr.size_loc }}</td>
+      <td>{{ "%.1f"|format(fr.score) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>Findings détaillés</h2>
+<table>
+  <thead><tr>
+    <th>Sévérité</th><th>Règle</th><th>Fichier</th>
+    <th>Ligne</th><th>Explication</th><th>Confiance</th>
+  </tr></thead>
+  <tbody>
+  {% for f in findings %}
+    <tr>
+      <td><span class="sev sev-{{ f.severite }}">{{ f.severite }}</span></td>
+      <td>{{ f.regle }}</td>
+      <td>{{ f.fichier }}</td>
+      <td>{{ f.ligne_debut }}{% if f.ligne_fin and f.ligne_fin != f.ligne_debut %}–{{ f.ligne_fin }}{% endif %}</td>
+      <td>
+        {{ f.explication }}
+        {% if f.suggestion %}
+        <details><summary>Suggestion</summary>{{ f.suggestion }}</details>
+        {% endif %}
+        <details><summary>Preuve</summary><div class="proof">{{ f.preuve }}</div></details>
+      </td>
+      <td>{{ f.confiance }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<script>
+  const bySev  = {{ charts.by_severity | safe }};
+  const byRule = {{ charts.by_rule | safe }};
+  const byFile = {{ charts.by_file | safe }};
+
+  const sevColors = { critique: '#b91c1c', majeure: '#c2410c',
+                      mineure: '#a16207', info: '#2563eb' };
+
+  new Chart(document.getElementById('chart-severity'), {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(bySev),
+      datasets: [{ data: Object.values(bySev),
+                   backgroundColor: Object.keys(bySev).map(k => sevColors[k] || '#6b7280') }]
+    },
+    options: { plugins: { title: { display: true, text: 'Par sévérité' } },
+               responsive: true, maintainAspectRatio: false }
+  });
+
+  new Chart(document.getElementById('chart-rule'), {
+    type: 'bar',
+    data: { labels: byRule.map(r => r[0]),
+            datasets: [{ label: 'Occurrences', data: byRule.map(r => r[1]) }] },
+    options: { plugins: { title: { display: true, text: 'Top règles' } },
+               responsive: true, maintainAspectRatio: false, indexAxis: 'y' }
+  });
+
+  new Chart(document.getElementById('chart-file'), {
+    type: 'bar',
+    data: { labels: byFile.map(r => r[0].split('/').pop()),
+            datasets: [{ label: 'Findings', data: byFile.map(r => r[1]) }] },
+    options: { plugins: { title: { display: true, text: 'Top fichiers' } },
+               responsive: true, maintainAspectRatio: false, indexAxis: 'y' }
+  });
+</script>
+
+</body>
+</html>
