@@ -58,21 +58,54 @@ def _detect_spring_boot(root: ET.Element) -> str | None:
     return None
 
 
-def _scan_packages(src_root: Path) -> list[str]:
-    """Retourne les packages Java les plus fréquents (prefix à 3 segments)."""
-    counter: Counter[str] = Counter()
+def _read_package_declarations(src_root: Path) -> list[str]:
+    """Lit la ligne `package ...;` de chaque .java sous src_root."""
+    out: list[str] = []
     for java_file in src_root.rglob("*.java"):
         try:
             for line in java_file.read_text(encoding="utf-8").splitlines():
                 m = re.match(r"\s*package\s+([\w.]+)\s*;", line)
                 if m:
-                    pkg = m.group(1)
-                    segments = pkg.split(".")
-                    # On prend un préfixe raisonnable pour éviter le bruit
-                    counter[".".join(segments[:3])] += 1
+                    out.append(m.group(1))
                     break
         except OSError:
             continue
+    return out
+
+def _common_root(packages: list[str]) -> str:
+    """Préfixe commun à tous les packages (ex: 'com.martial.demo').
+
+    Permet de distinguer la racine projet des sous-packages fonctionnels
+    (controller, service, ...), quelle que soit la profondeur du groupId.
+    """
+    if not packages:
+        return ""
+    split = [p.split(".") for p in packages]
+    common: list[str] = []
+    for parts in zip(*split):
+        if len(set(parts)) == 1:
+            common.append(parts[0])
+        else:
+            break
+    return ".".join(common)
+
+def _scan_packages(src_root: Path) -> list[str]:
+    """Retourne les packages Java les plus fréquents (prefix à 3 segments)."""
+    declarations = _read_package_declarations(src_root)
+    if not declarations:
+        return []
+
+    root = _common_root(declarations)
+    root_depth = len(root.split(".")) if root else 0
+    # On garde root + 1 segment fonctionnel. Suffisant pour matcher les hints
+    # (controller, service, domain, ...) sans fragmenter en sous-paquets.
+    keep_depth = root_depth + 1
+
+    counter: Counter[str] = Counter()
+    for pkg in declarations:
+        segments = pkg.split(".")
+        trimmed = ".".join(segments[:keep_depth]) if segments else pkg
+        counter[trimmed] += 1
     return [pkg for pkg, _ in counter.most_common(20)]
 
 
@@ -118,6 +151,11 @@ def detect(project_path: Path) -> Detection:
     packages: list[str] = []
     for sr in src_roots:
         packages.extend(_scan_packages(sr))
+
+    # affichage des packages détectés pour aider l'utilisateur à compléter la config
+    print(f"Packages détectés ({len(packages)}):")
+    for pkg in sorted(set(packages)):
+        print(f"  - {pkg}")
 
     return Detection(
         project_name=name,
