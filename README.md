@@ -18,10 +18,11 @@ même pipeline.
 ## Installation
 
 ```bash
+cd jareview
 pip install -r requirements.txt
 ```
 
-Télécharger Chart.js en local (pour que le rapport s'ouvre hors ligne) :
+Télécharger Chart.js en local pour le rapport HTML (évite les appels réseau) :
 
 ```bash
 curl -L -o report/assets/chart.min.js \
@@ -55,7 +56,7 @@ packages) et écrit un `config.yaml` avec des valeurs de départ.
 - `architecture.layers` : les couches auto-devinées sont des pistes.
   Vérifier chaque mapping package → couche.
 - `architecture.rules` : adapter aux dépendances réellement autorisées
-  dans votre projet.
+  dans votre projet (supprimer les rules qui font références à des layers qui n'existent pas dans votre projet).
 - `stack.java_target` et `stack.spring_boot_target` si vous auditez
   contre une autre version que celle en place.
 
