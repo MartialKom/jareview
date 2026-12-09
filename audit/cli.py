@@ -16,7 +16,7 @@ import yaml
 from .config import load_config
 from .detect import detect, guess_layers
 from .gitchurn import churn
-from report import render_report
+from .report import render_report
 from .review import ConceptionReview, ReviewStats, finding_to_dict
 from .selection import select_files
 from .sonar import SonarClient

@@ -15,7 +15,7 @@ from anthropic import Anthropic
 from .config import ArchitectureConfig
 from .selection import FileRisk
 
-MODEL = "claude-sonnet-5-5"  # À ajuster selon disponibilité; voir docs Anthropic.
+MODEL = "claude-sonnet-5"  # À ajuster selon disponibilité; voir docs Anthropic.
 
 FINDING_SCHEMA = {
     "type": "object",

@@ -18,8 +18,6 @@ même pipeline.
 ## Installation
 
 ```bash
-cd audit-tool
-python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
@@ -64,7 +62,7 @@ packages) et écrit un `config.yaml` avec des valeurs de départ.
 ### 4. Lancer l'audit
 
 ```bash
-python -m audit.cli run --config config.yaml --out audit-report
+python -m audit.cli run --config config.yaml --out report
 ```
 
 Étapes :
@@ -80,8 +78,8 @@ python -m audit.cli run --config config.yaml --out audit-report
 ### 5. Ouvrir le rapport
 
 ```bash
-open audit-report/index.html   # macOS
-xdg-open audit-report/index.html   # Linux
+open report/index.html   # macOS
+xdg-open report/index.html   # Linux
 ```
 
 ## Ce que le rapport contient
